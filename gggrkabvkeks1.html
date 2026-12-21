@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title id="admin-page-title">amarloanbd.com - এডমিন কন্ট্রোল প্যানেল</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+Bengali:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="modules/admin-style.css">
+
+    <style>
+        body, p, h1, h2, h3, h4, h5, h6, span, div, input, button, select, textarea, a {
+            font-family: 'Noto Serif Bengali', serif !important;
+        }
+        body { background-color: #0f172a; color: #f8fafc; overflow-x: hidden; }
+        #initial-page-loader {
+            position: fixed; inset: 0; background-color: #0f172a; z-index: 99999;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            transition: opacity 0.25s ease, visibility 0.25s ease;
+        }
+        .spin-loader {
+            width: 48px; height: 48px; border: 4px solid #1e293b; border-top: 4px solid #f59e0b;
+            border-radius: 50%; animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; animation: fadeIn 0.2s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+    </style>
+
+    <!-- Firebase SDKs (PDF libraries load lazily only when needed!) -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-database-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-auth-compat.js"></script>
+</head>
+<body class="antialiased min-h-screen relative w-full">
+
+    <!-- Anti-Flicker Initial Page Loader -->
+    <div id="initial-page-loader">
+        <div class="spin-loader mb-3"></div>
+        <span class="text-xs font-extrabold text-amber-400 tracking-wider animate-pulse app-brand-name">amarloanbd.com</span>
+    </div>
+
+    <!-- ADMIN LOGIN OVERLAY -->
+    <div id="login-overlay" class="fixed inset-0 bg-slate-950/90 z-[1000] flex items-center justify-center p-4 backdrop-blur-md hidden">
+        <div class="bg-admin-card border border-slate-700 p-8 rounded-3xl max-w-md w-full shadow-2xl">
+            <div class="text-center mb-8">
+                <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-primary-700 to-primary-500 flex items-center justify-center mx-auto mb-3 shadow-lg shadow-amber-900/40">
+                    <i class="bx bx-shield-quarter text-3xl text-white"></i>
+                </div>
+                <h2 class="text-2xl font-black text-white">এডমিন লগইন</h2>
+                <p id="login-status-text" class="text-xs text-slate-400 mt-1"><span class="app-brand-name">amarloanbd.com</span> কন্ট্রোল প্যানেলে প্রবেশ করুন</p>
+            </div>
+            <form onsubmit="handleAdminLogin(event)" class="space-y-5">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1.5">এডমিন ইমেইল (Admin Email)</label>
+                    <div class="flex items-center bg-slate-900 border border-slate-700 rounded-xl px-3 py-3 focus-within:border-primary-500">
+                        <i class="bx bx-envelope text-slate-400 text-lg mr-2"></i>
+                        <input type="email" id="admin_user_input" placeholder="এডমিন ইমেইল লিখুন" required class="bg-transparent w-full outline-none text-sm text-white">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1.5">পাসওয়ার্ড (Password)</label>
+                    <div class="flex items-center bg-slate-900 border border-slate-700 rounded-xl px-3 py-3 focus-within:border-primary-500">
+                        <i class="bx bx-lock-alt text-slate-400 text-lg mr-2"></i>
+                        <input type="password" id="admin_pass_input" placeholder="পাসওয়ার্ড লিখুন" required class="bg-transparent w-full outline-none text-sm text-white">
+                    </div>
+                </div>
+                <button type="submit" id="login-btn" class="w-full bg-gradient-to-r from-primary-700 to-primary-500 hover:from-primary-600 hover:to-primary-400 text-white font-bold py-3.5 rounded-xl shadow-lg transition-transform active:scale-95 flex justify-center items-center gap-2">
+                    <i class="bx bx-log-in-circle text-xl"></i> প্রবেশ করুন
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- APPROVAL MODAL -->
+    <div id="approval-modal" class="fixed inset-0 bg-slate-950/90 z-[1002] flex items-center justify-center p-4 backdrop-blur-sm hidden">
+        <div class="bg-admin-card border border-orange-500/50 p-6 rounded-3xl max-w-sm w-full text-center shadow-[0_0_20px_rgba(249,115,22,0.3)]">
+            <div class="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 bg-orange-500/20 text-orange-400"><i class="bx bx-error-circle text-4xl animate-bounce"></i></div>
+            <h3 class="text-lg font-bold text-white mb-2">লগইন রিকোয়েস্ট!</h3>
+            <p class="text-xs text-slate-300 mb-4">অন্য একটি ডিভাইস থেকে প্যানেলে প্রবেশের চেষ্টা করা হচ্ছে।</p>
+            <p id="req-device-info" class="text-[10px] font-mono text-orange-300 bg-slate-900 border border-slate-700 p-2 rounded-xl mb-6"></p>
+            <div class="flex items-center gap-3">
+                <button type="button" onclick="respondLoginRequest('rejected')" class="w-1/2 py-3 bg-red-600 hover:bg-red-500 text-white rounded-xl font-bold text-xs">রিজেক্ট</button>
+                <button type="button" onclick="respondLoginRequest('approved')" class="w-1/2 py-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold text-xs shadow-md">এপ্রুভ করুন</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- FULL-SCREEN SMART ZOOM & MATCHING MODAL -->
+    <div id="nid-viewer-modal" class="fixed inset-0 bg-slate-950/95 z-[1001] hidden items-center justify-center p-2 sm:p-4 backdrop-blur-md">
+        <div class="bg-admin-card border border-slate-600 rounded-3xl max-w-2xl w-full p-4 sm:p-5 shadow-2xl relative flex flex-col max-h-[94vh]">
+            <div class="border-b border-slate-700 pb-3 mb-3 space-y-2.5">
+                <div class="flex justify-between items-center gap-2">
+                    <h3 id="nid-viewer-title" class="font-bold text-white text-sm sm:text-base flex items-center gap-2 truncate"><i class="bx bx-receipt text-amber-400 text-xl"></i> স্ক্রিনশট ভেরিফিকেশন</h3>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" onclick="setReceiptZoom(1)" id="zoom-btn-1" class="px-2.5 py-1 rounded-lg bg-primary-600 text-white text-[11px] font-bold">1x</button>
+                        <button type="button" onclick="setReceiptZoom(1.5)" id="zoom-btn-15" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold">1.5x</button>
+                        <button type="button" onclick="setReceiptZoom(2.2)" id="zoom-btn-2" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold">2x 🔍</button>
+                        <button type="button" onclick="closeNidViewer()" class="w-8 h-8 ml-1 rounded-full bg-slate-800 text-slate-300 hover:bg-red-600 hover:text-white flex items-center justify-center"><i class="bx bx-x text-xl"></i></button>
+                    </div>
+                </div>
+                <div id="viewer-match-top" class="hidden grid grid-cols-1 sm:grid-cols-3 gap-2 bg-slate-900 border border-slate-700 rounded-xl p-2.5 text-xs">
+                    <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2 flex items-start justify-between gap-1.5"><div class="min-w-0"><span class="text-[10px] text-slate-400 block">ইউজার আইডি ও নাম:</span><span id="vm-top-user" class="font-bold text-white break-all">...</span></div><button type="button" onclick="copyAdminField(this, 'user')" class="shrink-0 bg-slate-800 text-slate-200 border border-slate-600 px-2 py-1 rounded-md text-[10px] font-bold"><i class="bx bx-copy"></i> কপি</button></div>
+                    <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2 flex items-start justify-between gap-1.5"><div class="min-w-0"><span class="text-[10px] text-slate-400 block">প্রেরক নম্বর:</span><span id="vm-top-sender" class="font-mono font-black text-emerald-400 text-sm select-all break-all">...</span></div><button type="button" onclick="copyAdminField(this, 'sender')" class="shrink-0 bg-slate-800 text-slate-200 border border-slate-600 px-2 py-1 rounded-md text-[10px] font-bold"><i class="bx bx-copy"></i> কপি</button></div>
+                    <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2 flex items-start justify-between gap-1.5"><div class="min-w-0"><span class="text-[10px] text-slate-400 block">প্রাপক (আমার নম্বর):</span><span id="vm-top-receiver" class="font-mono font-black text-cyan-300 text-xs select-all break-all">...</span></div><button type="button" onclick="copyAdminField(this, 'receiver')" class="shrink-0 bg-slate-800 text-slate-200 border border-slate-600 px-2 py-1 rounded-md text-[10px] font-bold"><i class="bx bx-copy"></i> কপি</button></div>
+                    <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2 flex items-start justify-between gap-1.5"><div class="min-w-0"><span class="text-[10px] text-slate-400 block">টাকা ও মাধ্যম:</span><span id="vm-top-amount" class="font-bold text-emerald-300 text-xs block">...</span><span id="vm-top-match-badge" class="hidden"></span></div><button type="button" onclick="copyAdminField(this, 'amount')" class="shrink-0 bg-slate-800 text-slate-200 border border-slate-600 px-2 py-1 rounded-md text-[10px] font-bold"><i class="bx bx-copy"></i> কপি</button></div>
+                    <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2 flex items-start justify-between gap-1.5"><div class="min-w-0"><span class="text-[10px] text-slate-400 block">ট্রানজেকশন আইডি (TrxID):</span><span id="vm-top-trx" class="font-mono font-black text-amber-300 text-sm select-all break-all">...</span></div><button type="button" onclick="copyAdminField(this, 'trx')" class="shrink-0 bg-slate-800 text-slate-200 border border-slate-600 px-2 py-1 rounded-md text-[10px] font-bold"><i class="bx bx-copy"></i> কপি</button></div>
+                    <div class="bg-slate-950/60 border border-slate-800 rounded-lg p-2 flex items-start justify-between gap-1.5"><div class="min-w-0"><span class="text-[10px] text-slate-400 block">লোন আইডি ও স্ট্যাটাস:</span><span id="vm-top-appid-status" class="font-bold text-white text-xs break-all">...</span></div><button type="button" onclick="copyAdminField(this, 'appid')" class="shrink-0 bg-slate-800 text-slate-200 border border-slate-600 px-2 py-1 rounded-md text-[10px] font-bold"><i class="bx bx-copy"></i> কপি</button></div>
+                </div>
+            </div>
+            <div class="bg-slate-950 rounded-2xl p-2 border border-slate-800 flex-1 overflow-auto min-h-[240px] max-h-[56vh] flex items-start justify-center">
+                <img id="nid-viewer-img" src="" alt="Screenshot" style="transform-origin: top center; transition: transform 0.2s ease;" class="max-w-full rounded-xl object-contain">
+            </div>
+            <div class="mt-3 pt-3 border-t border-slate-700 flex flex-wrap items-center justify-end gap-2">
+                <button type="button" id="vm-btn-approve" class="hidden px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center gap-1"><i class="bx bx-check-circle"></i> এপ্রুভ করুন</button>
+                <button type="button" id="vm-btn-reject" class="hidden px-3.5 py-2 bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-bold flex items-center gap-1"><i class="bx bx-x-circle"></i> বাতিল</button>
+                <a id="nid-viewer-open-link" href="" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-bold flex items-center gap-1.5 border border-slate-600"><i class="bx bxl-google-cloud"></i> Drive-এ খুলুন</a>
+                <button type="button" onclick="closeNidViewer()" class="px-4 py-2 bg-primary-700 hover:bg-primary-600 text-white rounded-xl text-xs font-bold">ম্যাচিং সম্পন্ন / বন্ধ</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- EDIT LOAN MODAL -->
+    <div id="edit-loan-modal" class="fixed inset-0 bg-slate-950/85 z-[1001] hidden items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-admin-card border border-slate-700 rounded-3xl max-w-sm w-full p-6 shadow-2xl">
+            <div class="flex justify-between items-center border-b border-slate-700 pb-3 mb-4">
+                <h3 class="font-bold text-white text-base flex items-center gap-2"><i class="bx bx-edit text-primary-500 text-xl"></i> এমাউন্ট ও ব্যাংক ফি এডিট</h3>
+                <button type="button" onclick="closeEditLoanModal()" class="w-8 h-8 rounded-full bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center"><i class="bx bx-x text-xl"></i></button>
+            </div>
+            <form onsubmit="saveEditedLoan(event)" class="space-y-4">
+                <input type="hidden" id="edit_loan_id">
+                <div><label class="block text-xs text-slate-400 mb-1">লোন / ক্যাশআউট এমাউন্ট (৳)</label><input type="text" id="edit_loan_amount" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-primary-500"></div>
+                <div><label class="block text-xs text-slate-400 mb-1">বাংলাদেশ ব্যাংক ফি (Deposit Fee ৳)</label><input type="text" id="edit_loan_deposit_fee" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-primary-500"></div>
+                <div><label class="block text-xs text-slate-400 mb-1">মেয়াদ / মেথড</label><input type="text" id="edit_loan_duration" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-primary-500"></div>
+                <div class="flex gap-3 pt-2">
+                    <button type="button" onclick="closeEditLoanModal()" class="w-1/2 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-bold">বাতিল</button>
+                    <button type="submit" class="w-1/2 py-2.5 bg-primary-700 hover:bg-primary-600 text-white rounded-xl text-xs font-bold shadow-md">আপডেট করুন</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MANUAL APPROVE MODAL -->
+    <div id="manual-approve-modal" class="fixed inset-0 bg-slate-950/90 z-[1001] hidden items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-admin-card border border-emerald-500/40 rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-2xl max-h-[92vh] overflow-y-auto">
+            <div class="flex justify-between items-center border-b border-slate-700 pb-3 mb-4">
+                <h3 class="font-bold text-white text-base flex items-center gap-2"><i class="bx bx-check-shield text-emerald-400 text-xl"></i> ম্যানুয়াল এপ্রুভ</h3>
+                <button type="button" onclick="closeManualApproveModal()" class="w-8 h-8 rounded-full bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center"><i class="bx bx-x text-xl"></i></button>
+            </div>
+            <form onsubmit="submitManualApprove(event)" class="space-y-3.5">
+                <div><label class="block text-xs text-slate-300 font-bold mb-1">ইউজার নির্বাচন করুন</label><select id="man_user_select" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white font-bold outline-none focus:border-emerald-500"></select></div>
+                <div>
+                    <label class="block text-xs text-slate-300 font-bold mb-1">রিকোয়েস্টের ধরন</label>
+                    <select id="man_type" onchange="onManualTypeChange()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-amber-300 font-bold outline-none focus:border-emerald-500">
+                        <option value="LOAN">লোন আবেদন (সরাসরি এপ্রুভ)</option>
+                        <option value="CASHOUT">উত্তোলন ও সঞ্চয় (সরাসরি এপ্রুভ)</option>
+                        <option value="EMI">কিস্তি পরিশোধ / EMI (সরাসরি এপ্রুভ)</option>
+                    </select>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div><label id="man_amount_label" class="block text-xs text-slate-300 font-bold mb-1">লোনের পরিমাণ (৳)</label><input type="number" id="man_amount" required placeholder="যেমন: 50000" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white font-bold outline-none focus:border-emerald-500"></div>
+                    <div id="man_fee_wrap"><label id="man_fee_label" class="block text-xs text-slate-300 font-bold mb-1">বাংলাদেশ ব্যাংক ফি (৳)</label><input type="number" id="man_fee" placeholder="খালি রাখলে ৫% হবে" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-emerald-300 font-bold outline-none focus:border-emerald-500"></div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div><label id="man_duration_label" class="block text-xs text-slate-300 font-bold mb-1">মেয়াদ / বিবরণ</label><input type="text" id="man_duration" value="১২ মাস" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white font-bold outline-none focus:border-emerald-500"></div>
+                    <div><label class="block text-xs text-slate-300 font-bold mb-1">ব্যাংক / মাধ্যম</label><input type="text" id="man_bank" value="ব্র্যাক ব্যাংক" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white font-bold outline-none focus:border-emerald-500"></div>
+                </div>
+                <div class="flex gap-3 pt-1">
+                    <button type="button" onclick="closeManualApproveModal()" class="w-1/2 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-bold">বাতিল</button>
+                    <button type="submit" class="w-1/2 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold shadow-md">সরাসরি এপ্রুভ করুন</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- LEDGER / CUSTOMER HISTORY DETAIL MODAL -->
+    <div id="ledger-detail-modal" class="fixed inset-0 bg-slate-950/90 z-[995] hidden items-center justify-center p-2 sm:p-4 backdrop-blur-md">
+        <div class="bg-admin-card border border-slate-600 rounded-3xl max-w-4xl w-full p-4 sm:p-5 shadow-2xl flex flex-col max-h-[92vh]">
+            <div class="flex items-start justify-between gap-3 border-b border-slate-700 pb-3 mb-3">
+                <div class="min-w-0"><h3 id="ledger-detail-title" class="font-bold text-white text-base sm:text-lg flex items-center gap-2">বিস্তারিত হিসাব</h3><p id="ledger-detail-subtitle" class="text-xs text-slate-300 mt-1 font-bold"></p></div>
+                <button type="button" onclick="closeLedgerDetailModal()" class="w-8 h-8 rounded-full bg-slate-800 text-slate-300 hover:bg-red-600 hover:text-white flex items-center justify-center shrink-0"><i class="bx bx-x text-xl"></i></button>
+            </div>
+            <div id="ledger-detail-tabs" class="hidden flex flex-wrap gap-2 pb-3 mb-3 border-b border-slate-800"></div>
+            <div id="ledger-detail-body" class="flex-1 overflow-y-auto space-y-2.5 pr-1"></div>
+            <div class="mt-3 pt-3 border-t border-slate-700 flex justify-end"><button type="button" onclick="closeLedgerDetailModal()" class="px-5 py-2 bg-primary-700 hover:bg-primary-600 text-white rounded-xl text-xs font-bold">বন্ধ করুন</button></div>
+        </div>
+    </div>
+
+    <!-- CUSTOM CENTERED POPUP MODAL -->
+    <div id="custom-modal" class="fixed inset-0 bg-slate-950/80 z-[999] flex items-center justify-center p-4 backdrop-blur-sm hidden opacity-0 transition-opacity duration-300">
+        <div id="modal-card" class="bg-admin-card border border-slate-700 p-6 rounded-3xl max-w-sm w-full shadow-2xl transform scale-90 transition-transform duration-300 text-center">
+            <div id="modal-icon-bg" class="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 bg-primary-700/20 text-primary-500"><i id="modal-icon" class="bx bx-info-circle text-4xl"></i></div>
+            <h3 id="modal-title" class="text-xl font-bold text-white mb-2">কনফার্মেশন</h3>
+            <p id="modal-message" class="text-xs text-slate-300 mb-6 leading-relaxed"></p>
+            <div class="flex items-center gap-3">
+                <button type="button" id="modal-cancel-btn" onclick="closeCustomModal()" class="w-1/2 py-3 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl font-semibold text-xs hidden">বাতিল</button>
+                <button type="button" id="modal-confirm-btn" onclick="executeModalAction()" class="w-full py-3 bg-primary-700 hover:bg-primary-600 text-white rounded-xl font-bold text-xs shadow-md active:scale-95">ঠিক আছে</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MOBILE HEADER -->
+    <header class="md:hidden fixed top-0 left-0 right-0 h-16 bg-admin-card border-b border-slate-700 z-50 flex items-center px-4 justify-between shadow-md">
+        <div class="flex items-center gap-3">
+            <button type="button" onclick="toggleSidebar()" class="text-white p-1 bg-slate-800 rounded-lg active:scale-95"><i class="bx bx-menu text-3xl"></i></button>
+            <div class="flex items-center gap-2">
+                <div class="w-8 h-8 rounded-lg bg-primary-600 flex items-center justify-center font-bold text-white text-sm"><i class="bx bx-shield-quarter"></i></div>
+                <h1 class="font-bold text-base text-amber-400 app-brand-name">amarloanbd.com</h1>
+            </div>
+        </div>
+    </header>
+
+    <div id="sidebar-overlay" class="fixed inset-0 bg-black/60 z-[90] hidden md:hidden backdrop-blur-sm" onclick="toggleSidebar()"></div>
+
+    <!-- MAIN WRAPPER -->
+    <div class="flex flex-col md:flex-row min-h-screen pt-16 md:pt-0">
+
+        <!-- SIDEBAR -->
+        <aside id="sidebar" class="fixed inset-y-0 left-0 z-[100] w-64 bg-admin-card border-r border-slate-700 transform -translate-x-full md:translate-x-0 transition-transform duration-300 ease-in-out flex flex-col shadow-2xl md:shadow-none">
+            <div class="p-5 border-b border-slate-700 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-primary-700 to-primary-500 flex items-center justify-center font-bold text-white text-xl shadow-md"><i class="bx bx-shield-quarter"></i></div>
+                    <div><h1 class="font-bold text-base text-amber-400 app-brand-name">amarloanbd.com</h1><p class="text-[10px] text-slate-400">ফাস্ট মডুলার প্যানেল v7.0</p></div>
+                </div>
+                <button type="button" onclick="toggleSidebar()" class="md:hidden text-slate-400 hover:text-white p-1 rounded-lg bg-slate-800"><i class="bx bx-x text-2xl"></i></button>
+            </div>
+            <div class="flex-1 overflow-y-auto">
+                <nav class="p-4 space-y-1">
+                    <button type="button" onclick="switchTab('dashboard')" id="btn-dashboard" class="nav-btn active w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-colors bg-primary-700 text-white"><i class="bx bx-grid-alt text-lg"></i> ড্যাশবোর্ড</button>
+                    <button type="button" onclick="switchTab('failed-payments')" id="btn-failed-payments" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-colors text-rose-300 hover:bg-slate-800 border border-rose-500/20 bg-rose-500/5"><i class="bx bxs-error-alt text-lg"></i> ভুল ও অসম্পূর্ণ পেমেন্ট <span id="badge-failed-payments" class="ml-auto bg-rose-500/20 text-rose-300 text-xs px-2 py-0.5 rounded-full">0</span></button>
+                    <button type="button" onclick="switchTab('receipts')" id="btn-receipts" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-colors text-emerald-300 hover:bg-slate-800 border border-emerald-500/20 bg-emerald-500/5"><i class="bx bx-receipt text-lg"></i> টাকা রিসিভ ও স্ক্রিনশট <span id="badge-receipts-today" class="ml-auto bg-emerald-500/20 text-emerald-300 text-xs px-2 py-0.5 rounded-full">0</span></button>
+                    <button type="button" onclick="switchTab('drive-storage')" id="btn-drive-storage" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-colors text-amber-300 hover:bg-slate-800 border border-amber-500/20 bg-amber-500/10"><i class="bx bxs-hdd text-lg"></i> ড্রাইভ ও ৭ দিনের ছবি <span id="badge-drive-older7" class="ml-auto bg-amber-500/20 text-amber-300 text-xs px-2 py-0.5 rounded-full">0</span></button>
+                    <button type="button" onclick="switchTab('number-ledger')" id="btn-number-ledger" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-colors text-cyan-300 hover:bg-slate-800 border border-cyan-500/20 bg-cyan-500/5"><i class="bx bx-bar-chart-alt-2 text-lg"></i> নাম্বারভিত্তিক হিসাব ও রিপোর্ট <span id="badge-ledger-numbers" class="ml-auto bg-cyan-500/20 text-cyan-300 text-xs px-2 py-0.5 rounded-full">0</span></button>
+                    <button type="button" onclick="switchTab('loan-apply')" id="btn-loan-apply" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-colors text-slate-300 hover:bg-slate-800"><i class="bx bx-money text-lg"></i> লোন আবেদন <span id="badge-pending-loans" class="ml-auto bg-amber-500/20 text-amber-400 text-xs px-2 py-0.5 rounded-full">0</span></button>
+                    <button type="button" onclick="switchTab('cashouts')" id="btn-cashouts" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-colors text-slate-300 hover:bg-slate-800"><i class="bx bx-wallet text-lg"></i> উত্তোলন ও সঞ্চয় <span id="badge-pending-cashouts" class="ml-auto bg-purple-500/20 text-purple-400 text-xs px-2 py-0.5 rounded-full">0</span></button>
+                    <button type="button" onclick="switchTab('emi')" id="btn-emi" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-colors text-slate-300 hover:bg-slate-800"><i class="bx bx-credit-card text-lg"></i> কিস্তি পরিশোধ (EMI) <span id="badge-pending-emi" class="ml-auto bg-cyan-500/20 text-cyan-400 text-xs px-2 py-0.5 rounded-full">0</span></button>
+                    <button type="button" onclick="switchTab('full-verified')" id="btn-full-verified" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-colors text-emerald-300 hover:bg-slate-800 border border-emerald-500/20 bg-emerald-500/5"><i class="bx bxs-badge-check text-lg"></i> পূর্ণ ভেরিফাইড ও কিস্তি <span id="badge-full-verified" class="ml-auto bg-emerald-500/20 text-emerald-300 text-xs px-2 py-0.5 rounded-full">0</span></button>
+                    <button type="button" onclick="switchTab('users')" id="btn-users" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-colors text-slate-300 hover:bg-slate-800"><i class="bx bx-group text-lg"></i> ইউজার ম্যানেজমেন্ট</button>
+                    <button type="button" onclick="switchTab('brand')" id="btn-brand" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-colors text-slate-300 hover:bg-slate-800"><i class="bx bxs-bank text-lg"></i> ব্যাংক, ফি/সুদ ও গ্যালারি</button>
+                    <button type="button" onclick="switchTab('settings')" id="btn-settings" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-colors text-slate-300 hover:bg-slate-800"><i class="bx bx-support text-lg"></i> হোয়াটসঅ্যাপ ও সম্পর্কে</button>
+                    <button type="button" onclick="switchTab('notifications')" id="btn-notifications" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-colors text-slate-300 hover:bg-slate-800"><i class="bx bx-bell text-lg"></i> ইনবক্স নোটিফিকেশন পাঠান</button>
+                    <button type="button" onclick="switchTab('security')" id="btn-security" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-colors text-slate-300 hover:bg-slate-800"><i class="bx bx-lock-alt text-lg"></i> সিকিউরিটি সেটিং</button>
+                    <div class="pt-6 pb-4">
+                        <button type="button" onclick="handleAdminLogout()" class="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-xs font-bold text-red-400 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20"><i class="bx bx-log-out text-base"></i> লগ আউট করুন</button>
+                    </div>
+                </nav>
+            </div>
+        </aside>
+
+        <!-- MAIN CONTENT AREA -->
+        <main class="flex-1 w-full md:ml-64 p-4 md:p-8 overflow-x-hidden">
+
+            <!-- LIVE PENDING ALERT BAR -->
+            <div class="mb-4 bg-admin-card border border-slate-700 rounded-2xl p-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 shadow-sm">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span class="text-xs font-bold text-emerald-300 flex items-center gap-1.5"><i class="bx bxs-bell-ring text-base text-emerald-400"></i> নতুন লোন ও সঞ্চয় লাইভ অ্যালার্ট:</span>
+                    <span id="pending-alert-status-pill" class="text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-2.5 py-0.5 rounded-full">সাউন্ড চালু</span>
+                </div>
+                <div class="flex items-center gap-2 flex-wrap w-full sm:w-auto justify-end">
+                    <button type="button" id="btn-toggle-pending-sound" onclick="togglePendingAlertSound()" class="px-3 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/40 text-[11px] font-bold flex items-center gap-1"><i class="bx bx-volume-full text-sm"></i> সাউন্ড চালু</button>
+                    <button type="button" id="btn-toggle-pocket-mode" onclick="togglePocketWakeMode()" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-300 border border-amber-500/30 text-[11px] font-bold flex items-center gap-1"><i class="bx bx-mobile-vibration text-sm"></i> পকেট মোড: বন্ধ</button>
+                    <button type="button" onclick="testPendingAlertSound()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 text-[11px] font-bold flex items-center gap-1"><i class="bx bx-play-circle text-sm"></i> সাউন্ড টেস্ট</button>
+                </div>
+            </div>
+
+            <!-- LIVE PENDING QUICK CARD -->
+            <div id="live-pending-alert-box" class="hidden mb-5 bg-admin-card border-2 border-emerald-400 rounded-2xl p-3.5 shadow-lg space-y-3">
+                <div class="flex items-start justify-between gap-2 border-b border-slate-700 pb-2">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span id="lpa-type-badge" class="text-[11px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2.5 py-0.5 rounded-full">নতুন পেমেন্ট এসেছে!</span>
+                        <span id="lpa-extra-count" class="hidden text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded-full"></span>
+                    </div>
+                    <button type="button" onclick="dismissLivePendingAlert()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-red-600 text-slate-300 hover:text-white text-xs font-bold">✕ বন্ধ</button>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                    <div class="bg-slate-900 border border-slate-800 rounded-xl p-2.5"><span class="text-[10px] text-slate-400 block">গ্রাহক ও আইডি:</span><span id="lpa-user" class="font-bold text-white block truncate">...</span></div>
+                    <div class="bg-slate-900 border border-slate-800 rounded-xl p-2.5"><span class="text-[10px] text-slate-400 block">প্রাপ্ত ফি / সঞ্চয়:</span><span id="lpa-amount" class="font-black text-emerald-400 text-sm block">৳ 0</span></div>
+                    <div class="bg-slate-900 border border-slate-800 rounded-xl p-2.5"><span class="text-[10px] text-slate-400 block">প্রাপক ও TrxID:</span><span id="lpa-receiver-trx" class="font-mono font-bold text-amber-300 text-[11px] block break-all">...</span></div>
+                </div>
+                <div class="flex flex-wrap items-center justify-end gap-2">
+                    <button type="button" onclick="goToLiveAlertTab()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 text-xs font-bold flex items-center gap-1"><i class="bx bx-list-ul text-base"></i> তালিকায় দেখুন</button>
+                    <button type="button" onclick="openLiveAlertQuickCheck()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow flex items-center gap-1.5"><i class="bx bx-zoom-in text-base"></i> স্ক্রিনশট দেখুন ও এপ্রুভ করুন</button>
+                </div>
+            </div>
+
+            <!-- GLOBAL GATEWAY WARNING BANNER -->
+            <div id="global-number-warning-banner" class="hidden mb-5 bg-red-950/80 border-2 border-red-500 rounded-2xl p-3.5 shadow-[0_0_20px_rgba(239,68,68,0.35)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 animate-pulse">
+                <div class="flex items-start gap-2.5">
+                    <i class="bx bxs-error-alt text-red-400 text-2xl shrink-0 mt-0.5"></i>
+                    <div><h4 class="text-xs sm:text-sm font-black text-red-200">জরুরি সতর্কতা: পেমেন্ট নম্বর পরিবর্তন করুন!</h4><p id="global-warning-text" class="text-[11px] font-bold text-red-100 mt-0.5"></p></div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-end">
+                    <button type="button" id="btn-toggle-timer-sound" onclick="toggleTimerAlertSound()" class="px-3 py-1.5 rounded-xl bg-slate-900 text-amber-300 border border-amber-500/30 text-[11px] font-bold flex items-center gap-1"><i class="bx bx-volume-full text-sm"></i> সাউন্ড চালু</button>
+                    <button type="button" onclick="openNumberControlInLedger()" class="px-3.5 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold shadow flex items-center gap-1"><i class="bx bx-edit-alt"></i> নম্বর বদলান</button>
+                </div>
+            </div>
+
+            <!-- LIGHT MODULE LOADER -->
+            <div id="module-loading-indicator" class="hidden bg-admin-card border border-slate-700 rounded-2xl p-8 text-center text-amber-300 text-xs font-bold mb-4">
+                <i class="bx bx-loader-alt bx-spin text-2xl block mb-1"></i> মডিউল লোড হচ্ছে...
+            </div>
+
+            <!-- LAZY-LOADED MODULE MOUNT ROOTS -->
+            <div id="mount-dashboard"></div>
+            <div id="mount-requests"></div>
+            <div id="mount-vault"></div>
+            <div id="mount-ledger"></div>
+            <div id="mount-customers"></div>
+            <div id="mount-settings"></div>
+        </main>
+    </div>
+
+    <!-- Single Core Engine (loads all other modules strictly on demand!) -->
+    <script src="modules/admin-core.js?v=2"></script>
+</body>
+</html>
